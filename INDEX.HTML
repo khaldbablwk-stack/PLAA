@@ -1,0 +1,1906 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>عالم شهد - عيد ميلاد سعيد</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; touch-action: none; background: #87CEEB; }
+        #canvas-container { width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; }
+        .touch-btn {
+            background: rgba(255, 255, 255, 0.9);
+            border: 3px solid #FF6B9D;
+            border-radius: 50%;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            backdrop-filter: blur(10px);
+            transition: all 0.1s;
+            user-select: none;
+            -webkit-user-select: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .touch-btn:active { transform: scale(0.9); background: #FF6B9D; }
+        .joystick-area {
+            background: rgba(255,255,255,0.3);
+            border: 2px solid rgba(255,255,255,0.5);
+            border-radius: 50%;
+            backdrop-filter: blur(5px);
+        }
+        .joystick-knob {
+            background: linear-gradient(135deg, #FF6B9D, #C44569);
+            border-radius: 50%;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        #loading {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 9999; color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .birthday-banner {
+            background: linear-gradient(90deg, #FF6B9D, #Feca57, #48DBFB, #FF6B9D);
+            background-size: 300% 100%;
+            animation: gradient 3s ease infinite;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: bold;
+        }
+        @keyframes gradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .game-icon { width: 60%; height: 60%; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+        .challenge-modal {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, #FF6B9D, #C44569);
+            padding: 2rem; border-radius: 20px; color: white; text-align: center;
+            z-index: 100; display: none; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            max-width: 90%; width: 400px;
+        }
+        .challenge-btn {
+            background: white; color: #C44569; border: none; padding: 10px 20px;
+            border-radius: 25px; font-weight: bold; margin: 5px; cursor: pointer;
+        }
+        .score-board {
+            position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+            background: rgba(255,255,255,0.9); padding: 10px 20px; border-radius: 20px;
+            font-weight: bold; color: #C44569; z-index: 50; display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="loading">
+    <h1 class="text-4xl mb-4 birthday-banner">🎉 عالم شهد 🎂</h1>
+    <p class="text-xl mb-8">جاري بناء العالم الاحتفالي...</p>
+    <button onclick="startGame()" class="px-8 py-4 bg-white text-purple-600 rounded-full font-bold text-xl shadow-lg hover:scale-110 transition-transform">
+        ابدأ الاحتفال 🎈
+    </button>
+</div>
+
+<div id="canvas-container"></div>
+
+<!-- Score Board -->
+<div id="score-board" class="score-board">
+    <span id="score-text">النقاط: 0</span>
+</div>
+
+<!-- Challenge Selection Modal -->
+<div id="challenge-modal" class="challenge-modal">
+    <h2 class="text-2xl mb-4">🎮 اخري تحدي شهد! 🎮</h2>
+    <p class="mb-4">اختري تحديًا ممتعًا للاحتفال:</p>
+    <button class="challenge-btn" onclick="startChallenge('cake')">🎂 جمع الكعك</button>
+    <button class="challenge-btn" onclick="startChallenge('balloon')">🎈 سباق البالونات</button>
+    <button class="challenge-btn" onclick="startChallenge('gift')">🎁 البحث عن الهدايا</button>
+    <button class="challenge-btn" onclick="startChallenge('firework')">🎆 عرض الألعاب النارية</button>
+    <button class="challenge-btn" onclick="startChallenge('delivery')">🚗 توصيل الكعكة</button>
+    <button class="challenge-btn" onclick="closeChallengeModal()" style="background: #333; color: white;">❌ إلغاء</button>
+</div>
+
+<!-- Joystick -->
+<div id="joystick" class="fixed bottom-8 left-8 w-32 h-32 joystick-area z-50 hidden">
+    <div id="joystick-knob" class="absolute w-12 h-12 joystick-knob" style="left: 50%; top: 50%; transform: translate(-50%, -50%);"></div>
+</div>
+
+<!-- Action Buttons -->
+<div id="action-buttons" class="fixed bottom-8 right-4 flex flex-col gap-3 z-50 hidden">
+    <button id="jump-btn" class="touch-btn w-16 h-16">
+        <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 19V5M5 12l7-7 7 7"/>
+        </svg>
+    </button>
+    <button id="sleep-btn" class="touch-btn w-14 h-14">
+        <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+        </svg>
+    </button>
+    <button id="interact-btn" class="touch-btn w-14 h-14 hidden">
+        <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+        </svg>
+    </button>
+</div>
+
+<!-- Car Controls -->
+<div id="car-controls" class="fixed bottom-8 right-4 flex flex-col gap-3 z-50 hidden">
+    <div class="flex gap-2 justify-center">
+        <button id="car-left" class="touch-btn w-14 h-14">
+            <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M15 19l-7-7 7-7"/>
+            </svg>
+        </button>
+        <button id="car-right" class="touch-btn w-14 h-14">
+            <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 5l7 7-7 7"/>
+            </svg>
+        </button>
+    </div>
+    <div class="flex gap-2 justify-center">
+        <button id="car-accel" class="touch-btn w-16 h-16 bg-green-400">
+            <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+        </button>
+        <button id="car-brake" class="touch-btn w-16 h-16 bg-red-400">
+            <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+            </svg>
+        </button>
+        <button id="car-exit" class="touch-btn w-16 h-16 bg-yellow-400">
+            <svg class="game-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4m7 14l5-5-5-5m5 5H9"/>
+            </svg>
+        </button>
+    </div>
+</div>
+
+<!-- UI Info -->
+<div class="fixed top-4 left-4 z-50 bg-white/90 backdrop-blur-md p-4 rounded-xl shadow-lg max-w-xs">
+    <h2 class="text-pink-600 font-bold text-lg mb-2">🎂 عيد ميلاد شهد</h2>
+    <p id="status-text" class="text-sm text-gray-700">استخدم الجويستيك للحركة</p>
+    <p class="text-xs text-gray-500 mt-1">اسحب بإصبعين لتدوير الكاميرا</p>
+    <button onclick="showChallengeModal()" class="mt-2 px-4 py-2 bg-pink-500 text-white rounded-full text-sm font-bold w-full">
+        🎮 ابدأي تحديًا!
+    </button>
+</div>
+
+<script>
+let scene, camera, renderer, player, world = [];
+let isDriving = false, currentCar = null;
+let joystick = { x: 0, y: 0, active: false };
+let playerVelocity = new THREE.Vector3();
+let playerRotation = 0;
+let cameraRotation = { x: 0, y: 0 };
+let isSleeping = false;
+let clock = new THREE.Clock();
+let npcs = [], cars = [], balloons = [], confetti = [];
+let fireworks = [];
+let raycaster = new THREE.Raycaster();
+let buildings = [];
+let currentChallenge = null;
+let challengeScore = 0;
+let cakePieces = [], giftBoxes = [], balloonRings = [], deliveryTarget = null;
+
+// Procedural textures
+function createFaceTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    
+    const skinGradient = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+    skinGradient.addColorStop(0, '#F5D0C5');
+    skinGradient.addColorStop(0.7, '#E8B4A2');
+    skinGradient.addColorStop(1, '#D4A594');
+    ctx.fillStyle = skinGradient;
+    ctx.fillRect(0, 0, 512, 512);
+    
+    ctx.fillStyle = '#F5D0C5';
+    ctx.beginPath();
+    ctx.ellipse(256, 280, 180, 220, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = 'rgba(255, 182, 193, 0.4)';
+    ctx.beginPath(); ctx.arc(120, 320, 40, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(392, 320, 40, 0, Math.PI * 2); ctx.fill();
+    
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(160, 220, 50, 60, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(352, 220, 50, 60, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    
+    ctx.fillStyle = '#8B4513';
+    ctx.beginPath(); ctx.arc(160, 220, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(352, 220, 30, 0, Math.PI * 2); ctx.fill();
+    
+    ctx.fillStyle = '#000000';
+    ctx.beginPath(); ctx.arc(160, 220, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(352, 220, 15, 0, Math.PI * 2); ctx.fill();
+    
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(170, 210, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(362, 210, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(150, 230, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(342, 230, 5, 0, Math.PI * 2); ctx.fill();
+    
+    ctx.strokeStyle = '#2C1810';
+    ctx.lineWidth = 3;
+    for(let i = 0; i < 5; i++) {
+        ctx.beginPath(); ctx.moveTo(120 + i*15, 180); ctx.lineTo(110 + i*15, 150); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(312 + i*15, 180); ctx.lineTo(302 + i*15, 150); ctx.stroke();
+    }
+    
+    ctx.strokeStyle = '#6B4423';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(120, 170);
+    ctx.quadraticCurveTo(160, 140, 200, 170);
+    ctx.stroke();
+    
+    ctx.beginPath();
+    ctx.moveTo(312, 170);
+    ctx.quadraticCurveTo(352, 140, 392, 170);
+    ctx.stroke();
+    
+    ctx.fillStyle = '#E8B4A2';
+    ctx.beginPath();
+    ctx.moveTo(256, 280);
+    ctx.lineTo(246, 310);
+    ctx.lineTo(266, 310);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.strokeStyle = '#D4A594';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(256, 305, 8, 0, Math.PI, false); ctx.stroke();
+    
+    ctx.fillStyle = '#FF6B6B';
+    ctx.beginPath();
+    ctx.ellipse(256, 360, 40, 25, 0, 0.2, Math.PI - 0.2);
+    ctx.fill();
+    
+    ctx.fillStyle = '#FFB6C1';
+    ctx.beginPath();
+    ctx.ellipse(256, 355, 30, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    const hairGradient = ctx.createLinearGradient(0, 0, 0, 512);
+    hairGradient.addColorStop(0, '#2C1810');
+    hairGradient.addColorStop(0.5, '#4A3728');
+    hairGradient.addColorStop(1, '#2C1810');
+    ctx.fillStyle = hairGradient;
+    
+    ctx.beginPath();
+    ctx.arc(256, 100, 200, Math.PI, 0);
+    ctx.lineTo(456, 512);
+    ctx.lineTo(56, 512);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.strokeStyle = '#5C4838';
+    ctx.lineWidth = 3;
+    for(let i = 0; i < 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(100 + i*40, 150);
+        ctx.quadraticCurveTo(80 + i*40, 300, 60 + i*40, 450);
+        ctx.stroke();
+    }
+    
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    ctx.beginPath();
+    ctx.arc(200, 80, 60, Math.PI, 0);
+    ctx.fill();
+    
+    return new THREE.CanvasTexture(canvas);
+}
+
+function createBuildingTexture(color, type = 'normal') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 512, 512);
+    
+    if(type === 'windows') {
+        ctx.fillStyle = '#87CEEB';
+        for(let y=50; y<500; y+=60) {
+            for(let x=50; x<500; x+=80) {
+                ctx.fillRect(x, y, 50, 40);
+                ctx.strokeStyle = '#555';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x, y, 50, 40);
+            }
+        }
+    } else if(type === 'striped') {
+        for(let y=0; y<512; y+=40) {
+            ctx.fillStyle = y % 80 === 0 ? color : '#FFFFFF';
+            ctx.fillRect(0, y, 512, 40);
+        }
+    } else if(type === 'modern') {
+        ctx.fillStyle = '#333';
+        ctx.fillRect(100, 100, 312, 312);
+        ctx.strokeStyle = '#666';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(100, 100, 312, 312);
+    }
+    
+    ctx.fillStyle = '#8B4513';
+    ctx.fillRect(200, 400, 112, 112);
+    
+    return new THREE.CanvasTexture(canvas);
+}
+
+function createCarTexture(color) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 50, 512, 150);
+    
+    ctx.fillStyle = '#87CEEB';
+    ctx.fillRect(100, 60, 120, 60);
+    ctx.fillRect(250, 60, 120, 60);
+    
+    ctx.fillStyle = '#333';
+    ctx.beginPath(); ctx.arc(100, 180, 40, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(412, 180, 40, 0, Math.PI*2); ctx.fill();
+    
+    ctx.fillStyle = '#FFD700';
+    ctx.beginPath(); ctx.arc(500, 100, 15, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#FF0000';
+    ctx.beginPath(); ctx.arc(12, 100, 15, 0, Math.PI*2); ctx.fill();
+    
+    return new THREE.CanvasTexture(canvas);
+}
+
+function init() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87CEEB);
+    scene.fog = new THREE.Fog(0x87CEEB, 30, 150);
+    
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 5, 10);
+    
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+    
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+    
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(50, 100, 50);
+    dirLight.castShadow = true;
+    dirLight.shadow.camera.left = -100;
+    dirLight.shadow.camera.right = 100;
+    dirLight.shadow.camera.top = 100;
+    dirLight.shadow.camera.bottom = -100;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    scene.add(dirLight);
+    
+    const groundGeometry = new THREE.PlaneGeometry(400, 400);
+    const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x90EE90 });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    
+    createRoads();
+    createBuildings();
+    createPlayer();
+    createNPCs();
+    createCars();
+    createEstablishments();
+    createBirthdayDecorations();
+    createStreetBanner();
+    
+    setupControls();
+    animate();
+}
+
+function createRoads() {
+    const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+    
+    const road1 = new THREE.Mesh(new THREE.PlaneGeometry(400, 12), roadMaterial);
+    road1.rotation.x = -Math.PI / 2;
+    road1.position.y = 0.01;
+    scene.add(road1);
+    
+    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(12, 400), roadMaterial);
+    road2.rotation.x = -Math.PI / 2;
+    road2.position.y = 0.01;
+    scene.add(road2);
+    
+    const road3 = new THREE.Mesh(new THREE.PlaneGeometry(400, 8), roadMaterial);
+    road3.rotation.x = -Math.PI / 2;
+    road3.position.set(0, 0.01, 80);
+    scene.add(road3);
+    
+    const road4 = new THREE.Mesh(new THREE.PlaneGeometry(8, 400), roadMaterial);
+    road4.rotation.x = -Math.PI / 2;
+    road4.position.set(80, 0.01, 0);
+    scene.add(road4);
+    
+    const sidewalkMaterial = new THREE.MeshStandardMaterial({ color: 0xCCCCCC });
+    for(let i = -195; i <= 195; i+=30) {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(400, 0.2, 4), sidewalkMaterial);
+        sw.position.set(0, 0.1, i);
+        sw.receiveShadow = true;
+        scene.add(sw);
+    }
+}
+
+function createBuildings() {
+    const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8', '#F7DC6F', '#DDA0DD', '#98FB98'];
+    const types = ['normal', 'windows', 'striped', 'modern'];
+    const positions = [];
+    
+    for(let x = -180; x <= 180; x += 60) {
+        for(let z = -180; z <= 180; z += 60) {
+            if(Math.abs(x) < 30 && Math.abs(z) < 30) continue;
+            if(Math.random() > 0.7) continue;
+            positions.push([x, z]);
+        }
+    }
+    
+    positions.forEach((pos, idx) => {
+        const height = 10 + Math.random() * 25;
+        const width = 15 + Math.random() * 10;
+        const depth = 15 + Math.random() * 10;
+        const geometry = new THREE.BoxGeometry(width, height, depth);
+        const texture = createBuildingTexture(colors[idx % colors.length], types[idx % types.length]);
+        const material = new THREE.MeshStandardMaterial({ map: texture });
+        const building = new THREE.Mesh(geometry, material);
+        building.position.set(pos[0], height/2, pos[1]);
+        building.castShadow = true;
+        building.receiveShadow = true;
+        scene.add(building);
+        buildings.push(building);
+        
+        building.userData = { type: 'building', radius: Math.max(width, depth)/2 + 2 };
+        world.push(building);
+    });
+}
+
+function createPlayer() {
+    const group = new THREE.Group();
+    
+    const bodyGeo = new THREE.CylinderGeometry(0.28, 0.32, 1.2, 8);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xFF69B4 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = 0.6;
+    body.castShadow = true;
+    group.add(body);
+    
+    const headGeo = new THREE.SphereGeometry(0.32, 16, 16);
+    const faceTexture = createFaceTexture();
+    const headMat = new THREE.MeshStandardMaterial({ map: faceTexture });
+    const head = new THREE.Mesh(headGeo, headMat);
+    head.position.y = 1.38;
+    head.castShadow = true;
+    group.add(head);
+    
+    const armGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.8, 8);
+    const armMat = new THREE.MeshStandardMaterial({ color: 0xF5D0C5 });
+    
+    const leftArm = new THREE.Mesh(armGeo, armMat);
+    leftArm.position.set(-0.38, 0.8, 0);
+    leftArm.name = 'leftArm';
+    group.add(leftArm);
+    
+    const rightArm = new THREE.Mesh(armGeo, armMat);
+    rightArm.position.set(0.38, 0.8, 0);
+    rightArm.name = 'rightArm';
+    group.add(rightArm);
+    
+    const legGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.8, 8);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50 });
+    
+    const leftLeg = new THREE.Mesh(legGeo, legMat);
+    leftLeg.position.set(-0.14, 0.4, 0);
+    leftLeg.name = 'leftLeg';
+    group.add(leftLeg);
+    
+    const rightLeg = new THREE.Mesh(legGeo, legMat);
+    rightLeg.position.set(0.14, 0.4, 0);
+    rightLeg.name = 'rightLeg';
+    group.add(rightLeg);
+    
+    group.position.set(0, 0, 0);
+    scene.add(group);
+    player = group;
+    player.userData = { velocity: new THREE.Vector3(), isWalking: false, walkTime: 0, isJumping: false };
+}
+
+function createNPCs() {
+    const skinColors = [0xF5D0C5, 0xE8B4A2, 0xD4A574, 0x8B6F47, 0xC68642];
+    const shirtColors = [0xE74C3C, 0x3498DB, 0x2ECC71, 0xF39C12, 0x9B59B6, 0x1ABC9C, 0xE91E63];
+    
+    for(let i = 0; i < 30; i++) {
+        const group = new THREE.Group();
+        
+        const isChild = Math.random() > 0.8;
+        const scale = isChild ? 0.6 : 1;
+        
+        const body = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.3 * scale, 0.3 * scale, 1.2 * scale, 8),
+            new THREE.MeshStandardMaterial({ color: shirtColors[Math.floor(Math.random() * shirtColors.length)] })
+        );
+        body.position.y = 0.6 * scale;
+        body.castShadow = true;
+        group.add(body);
+        
+        const head = new THREE.Mesh(
+            new THREE.SphereGeometry(0.35 * scale, 16, 16),
+            new THREE.MeshStandardMaterial({ color: skinColors[Math.floor(Math.random() * skinColors.length)] })
+        );
+        head.position.y = 1.4 * scale;
+        head.castShadow = true;
+        group.add(head);
+        
+        const armGeo = new THREE.CylinderGeometry(0.08 * scale, 0.08 * scale, 0.8 * scale, 8);
+        const legGeo = new THREE.CylinderGeometry(0.1 * scale, 0.1 * scale, 0.8 * scale, 8);
+        const limbMat = new THREE.MeshStandardMaterial({ color: skinColors[Math.floor(Math.random() * skinColors.length)] });
+        
+        const leftArm = new THREE.Mesh(armGeo, limbMat);
+        leftArm.position.set(-0.4 * scale, 0.8 * scale, 0);
+        leftArm.name = 'leftArm';
+        group.add(leftArm);
+        
+        const rightArm = new THREE.Mesh(armGeo, limbMat);
+        rightArm.position.set(0.4 * scale, 0.8 * scale, 0);
+        rightArm.name = 'rightArm';
+        group.add(rightArm);
+        
+        const leftLeg = new THREE.Mesh(legGeo, limbMat);
+        leftLeg.position.set(-0.15 * scale, 0.4 * scale, 0);
+        leftLeg.name = 'leftLeg';
+        group.add(leftLeg);
+        
+        const rightLeg = new THREE.Mesh(legGeo, limbMat);
+        rightLeg.position.set(0.15 * scale, 0.4 * scale, 0);
+        rightLeg.name = 'rightLeg';
+        group.add(rightLeg);
+        
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 30 + Math.random() * 150;
+        group.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+        
+        group.userData = {
+            velocity: new THREE.Vector3(),
+            target: new THREE.Vector3(),
+            waitTime: 0,
+            state: 'walking',
+            walkTime: Math.random() * 100,
+            speed: 0.03 + Math.random() * 0.04
+        };
+        
+        scene.add(group);
+        npcs.push(group);
+    }
+    
+    createSittingPeople();
+}
+
+function createSittingPeople() {
+    const cafePositions = [
+        { x: -35, z: -35 }, { x: 35, z: -35 },
+        { x: -35, z: 35 }, { x: 35, z: 35 },
+        { x: -100, z: -100 }, { x: 100, z: 100 },
+        { x: -100, z: 100 }, { x: 100, z: -100 }
+    ];
+    
+    cafePositions.forEach(pos => {
+        for(let i = 0; i < 3; i++) {
+            const group = new THREE.Group();
+            
+            const chair = new THREE.Mesh(
+                new THREE.BoxGeometry(0.8, 0.8, 0.8),
+                new THREE.MeshStandardMaterial({ color: 0x8B4513 })
+            );
+            chair.position.y = 0.4;
+            group.add(chair);
+            
+            const body = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.3, 0.3, 0.8, 8),
+                new THREE.MeshStandardMaterial({ color: 0xE74C3C })
+            );
+            body.position.y = 1.0;
+            group.add(body);
+            
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(0.3, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0xF5D0C5 })
+            );
+            head.position.y = 1.5;
+            group.add(head);
+            
+            const cup = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.1, 0.1, 0.2, 8),
+                new THREE.MeshStandardMaterial({ color: 0xFFFFFF })
+            );
+            cup.position.set(0.4, 1.0, 0.2);
+            group.add(cup);
+            
+            group.position.set(pos.x + (i-1)*2, 0, pos.z + 2);
+            scene.add(group);
+        }
+    });
+}
+
+function createCars() {
+    const carColors = ['#E74C3C', '#3498DB', '#F1C40F', '#2ECC71', '#9B59B6', '#FF6B6B', '#4ECDC4'];
+    
+    for(let i = 0; i < 12; i++) {
+        const group = new THREE.Group();
+        
+        const texture = createCarTexture(carColors[i % carColors.length]);
+        const body = new THREE.Mesh(
+            new THREE.BoxGeometry(4, 1.5, 2),
+            new THREE.MeshStandardMaterial({ map: texture })
+        );
+        body.position.y = 0.75;
+        body.castShadow = true;
+        group.add(body);
+        
+        const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.2, 16);
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+        
+        const wheels = [];
+        const flWheel = new THREE.Mesh(wheelGeo, wheelMat);
+        flWheel.rotation.z = Math.PI / 2;
+        flWheel.position.set(1.5, 0.4, 0.9);
+        group.add(flWheel);
+        wheels.push(flWheel);
+        
+        const frWheel = new THREE.Mesh(wheelGeo, wheelMat);
+        frWheel.rotation.z = Math.PI / 2;
+        frWheel.position.set(1.5, 0.4, -0.9);
+        group.add(frWheel);
+        wheels.push(frWheel);
+        
+        const rlWheel = new THREE.Mesh(wheelGeo, wheelMat);
+        rlWheel.rotation.z = Math.PI / 2;
+        rlWheel.position.set(-1.5, 0.4, 0.9);
+        group.add(rlWheel);
+        wheels.push(rlWheel);
+        
+        const rrWheel = new THREE.Mesh(wheelGeo, wheelMat);
+        rrWheel.rotation.z = Math.PI / 2;
+        rrWheel.position.set(-1.5, 0.4, -0.9);
+        group.add(rrWheel);
+        wheels.push(rrWheel);
+        
+        group.userData = { 
+            velocity: 0, 
+            wheels: wheels,
+            maxSpeed: 0.5,
+            acceleration: 0.02,
+            friction: 0.95,
+            rotation: 0,
+            accelerating: false,
+            braking: false,
+            turningLeft: false,
+            turningRight: false
+        };
+        
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 20 + Math.random() * 150;
+        group.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+        group.rotation.y = Math.random() * Math.PI * 2;
+        group.userData.rotation = group.rotation.y;
+        
+        scene.add(group);
+        cars.push(group);
+    }
+}
+
+function createEstablishments() {
+    const establishments = [
+        { name: 'مقهى الأحلام', color: 0xFF6B6B, pos: [-35, -35] },
+        { name: 'كوفي شهد', color: 0xFF6B9D, pos: [35, -35] },
+        { name: 'مطعم النجوم', color: 0x4ECDC4, pos: [-35, 35] },
+        { name: 'مطعم الفرح', color: 0xF7DC6F, pos: [35, 35] },
+        { name: 'مقهى السعادة', color: 0xDDA0DD, pos: [-120, -120] },
+        { name: 'مطعم الأصدقاء', color: 0x98FB98, pos: [120, 120] }
+    ];
+    
+    establishments.forEach(est => {
+        const building = new THREE.Mesh(
+            new THREE.BoxGeometry(12, 8, 12),
+            new THREE.MeshStandardMaterial({ color: est.color })
+        );
+        building.position.set(est.pos[0], 4, est.pos[1]);
+        building.castShadow = true;
+        scene.add(building);
+        
+        const sign = new THREE.Mesh(
+            new THREE.BoxGeometry(10, 2, 0.5),
+            new THREE.MeshStandardMaterial({ color: 0xFFFFFF })
+        );
+        sign.position.set(est.pos[0], 6, est.pos[1] + 6.3);
+        scene.add(sign);
+        
+        for(let i = 0; i < 4; i++) {
+            const table = new THREE.Mesh(
+                new THREE.CylinderGeometry(1, 1, 0.1, 16),
+                new THREE.MeshStandardMaterial({ color: 0x8B4513 })
+            );
+            table.position.set(est.pos[0] + (i-1.5)*3, 0.5, est.pos[1] + 8);
+            scene.add(table);
+        }
+    });
+}
+
+function createBirthdayDecorations() {
+    const cakeGroup = new THREE.Group();
+    
+    const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(3, 3, 2, 32),
+        new THREE.MeshStandardMaterial({ color: 0xFFB6C1 })
+    );
+    base.position.y = 1;
+    base.castShadow = true;
+    cakeGroup.add(base);
+    
+    const middle = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.5, 2.5, 1.5, 32),
+        new THREE.MeshStandardMaterial({ color: 0xFF69B4 })
+    );
+    middle.position.y = 2.75;
+    middle.castShadow = true;
+    cakeGroup.add(middle);
+    
+    const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(2, 2, 1, 32),
+        new THREE.MeshStandardMaterial({ color: 0xFF1493 })
+    );
+    top.position.y = 4;
+    top.castShadow = true;
+    cakeGroup.add(top);
+    
+    for(let i = 0; i < 7; i++) {
+        const angle = (i / 7) * Math.PI * 2;
+        const candle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.1, 0.1, 1, 8),
+            new THREE.MeshStandardMaterial({ color: 0xFFFFFF })
+        );
+        candle.position.set(Math.cos(angle) * 1.5, 4.5, Math.sin(angle) * 1.5);
+        cakeGroup.add(candle);
+        
+        const flame = new THREE.Mesh(
+            new THREE.SphereGeometry(0.15, 8, 8),
+            new THREE.MeshBasicMaterial({ color: 0xFF6B00 })
+        );
+        flame.position.set(Math.cos(angle) * 1.5, 5.1, Math.sin(angle) * 1.5);
+        cakeGroup.add(flame);
+        
+        const light = new THREE.PointLight(0xFF6B00, 0.5, 5);
+        light.position.copy(flame.position);
+        cakeGroup.add(light);
+    }
+    
+    cakeGroup.position.set(0, 0, 0);
+    scene.add(cakeGroup);
+    
+    const balloonColors = [0xFF6B9D, 0x4ECDC4, 0xF7DC6F, 0x95E1D3, 0xF38181];
+    for(let i = 0; i < 80; i++) {
+        const balloon = new THREE.Mesh(
+            new THREE.SphereGeometry(0.8, 16, 16),
+            new THREE.MeshStandardMaterial({ 
+                color: balloonColors[Math.floor(Math.random() * balloonColors.length)],
+                transparent: true,
+                opacity: 0.9
+            })
+        );
+        balloon.position.set(
+            (Math.random() - 0.5) * 300,
+            20 + Math.random() * 40,
+            (Math.random() - 0.5) * 300
+        );
+        balloon.userData = {
+            originalY: balloon.position.y,
+            speed: 0.5 + Math.random() * 0.5,
+            offset: Math.random() * Math.PI * 2
+        };
+        scene.add(balloon);
+        balloons.push(balloon);
+    }
+    
+    const confettiGeo = new THREE.BufferGeometry();
+    const confettiCount = 2000;
+    const positions = new Float32Array(confettiCount * 3);
+    const colors = new Float32Array(confettiCount * 3);
+    const velocities = [];
+    
+    for(let i = 0; i < confettiCount; i++) {
+        positions[i*3] = (Math.random() - 0.5) * 300;
+        positions[i*3+1] = Math.random() * 100 + 20;
+        positions[i*3+2] = (Math.random() - 0.5) * 300;
+        
+        colors[i*3] = Math.random();
+        colors[i*3+1] = Math.random();
+        colors[i*3+2] = Math.random();
+        
+        velocities.push({
+            y: -0.1 - Math.random() * 0.2,
+            x: (Math.random() - 0.5) * 0.1,
+            z: (Math.random() - 0.5) * 0.1,
+            rot: Math.random() * 0.1
+        });
+    }
+    
+    confettiGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    confettiGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    
+    const confettiMat = new THREE.PointsMaterial({
+        size: 0.5,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.8
+    });
+    
+    const confettiSystem = new THREE.Points(confettiGeo, confettiMat);
+    confettiSystem.userData = { velocities: velocities };
+    scene.add(confettiSystem);
+    confetti.push(confettiSystem);
+    
+    createWallMessages();
+}
+
+function createWallMessages() {
+    const messages = [
+        { text: 'كل عام وأنتِ بخير يا شهد!', pos: [-80, 0, -80], rot: Math.PI/4 },
+        { text: 'عيد ميلاد سعيد!', pos: [80, 0, -80], rot: -Math.PI/4 },
+        { text: 'شهد 2026', pos: [-80, 0, 80], rot: 3*Math.PI/4 },
+        { text: 'Happy Birthday!', pos: [80, 0, 80], rot: -3*Math.PI/4 }
+    ];
+    
+    messages.forEach(msg => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        
+        ctx.fillStyle = '#FF6B9D';
+        ctx.fillRect(0, 0, 512, 128);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 40px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(msg.text, 256, 64);
+        
+        const texture = new THREE.CanvasTexture(canvas);
+        const material = new THREE.MeshStandardMaterial({ map: texture });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(10, 2.5, 0.5), material);
+        mesh.position.set(msg.pos[0], 3, msg.pos[2]);
+        mesh.rotation.y = msg.rot;
+        scene.add(mesh);
+    });
+}
+
+function createStreetBanner() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    
+    const gradient = ctx.createLinearGradient(0, 0, 1024, 0);
+    gradient.addColorStop(0, '#FF6B9D');
+    gradient.addColorStop(0.5, '#C44569');
+    gradient.addColorStop(1, '#FF6B9D');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1024, 256);
+    
+    ctx.strokeStyle = '#FFD700';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, 1014, 246);
+    
+    ctx.font = '60px Arial';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🎂', 50, 128);
+    ctx.fillText('🎉', 150, 128);
+    ctx.fillText('✨', 850, 128);
+    ctx.fillText('🎈', 930, 128);
+    
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 60px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('كل عام انتي بألف خير', 512, 128);
+    
+    const texture = new THREE.CanvasTexture(canvas);
+    const material = new THREE.MeshStandardMaterial({ 
+        map: texture,
+        side: THREE.DoubleSide
+    });
+    
+    const geometry = new THREE.BoxGeometry(16, 3, 0.5);
+    const banner = new THREE.Mesh(geometry, material);
+    
+    banner.position.set(0, 6, -10);
+    banner.castShadow = true;
+    
+    const poleGeo = new THREE.CylinderGeometry(0.2, 0.2, 6, 8);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x444444 });
+    
+    const leftPole = new THREE.Mesh(poleGeo, poleMat);
+    leftPole.position.set(-7.5, 3, 0);
+    banner.add(leftPole);
+    
+    const rightPole = new THREE.Mesh(poleGeo, poleMat);
+    rightPole.position.set(7.5, 3, 0);
+    banner.add(rightPole);
+    
+    scene.add(banner);
+}
+
+// Challenge Functions
+function showChallengeModal() {
+    document.getElementById('challenge-modal').style.display = 'block';
+}
+
+function closeChallengeModal() {
+    document.getElementById('challenge-modal').style.display = 'none';
+}
+
+function startChallenge(type) {
+    closeChallengeModal();
+    currentChallenge = type;
+    challengeScore = 0;
+    document.getElementById('score-board').style.display = 'block';
+    updateScore();
+    
+    clearChallengeObjects();
+    
+    switch(type) {
+        case 'cake':
+            startCakeHunt();
+            break;
+        case 'balloon':
+            startBalloonRace();
+            break;
+        case 'gift':
+            startGiftSearch();
+            break;
+        case 'firework':
+            startFireworkShow();
+            break;
+        case 'delivery':
+            startCakeDelivery();
+            break;
+    }
+}
+
+function clearChallengeObjects() {
+    cakePieces.forEach(c => scene.remove(c));
+    giftBoxes.forEach(g => scene.remove(g));
+    balloonRings.forEach(b => scene.remove(b));
+    if(deliveryTarget) scene.remove(deliveryTarget);
+    
+    cakePieces = [];
+    giftBoxes = [];
+    balloonRings = [];
+    deliveryTarget = null;
+}
+
+function startCakeHunt() {
+    document.getElementById('status-text').textContent = '🎂 اجمعي 10 قطع كعك!';
+    
+    for(let i = 0; i < 10; i++) {
+        const cake = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.5, 0.5, 0.3, 16),
+            new THREE.MeshStandardMaterial({ color: 0xFFB6C1 })
+        );
+        cake.position.set(
+            (Math.random() - 0.5) * 300,
+            0.5,
+            (Math.random() - 0.5) * 300
+        );
+        cake.userData = { type: 'cake', collected: false };
+        scene.add(cake);
+        cakePieces.push(cake);
+    }
+}
+
+function startBalloonRace() {
+    document.getElementById('status-text').textContent = '🎈 مرري عبر الحلقات!';
+    
+    for(let i = 0; i < 15; i++) {
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(2, 0.3, 16, 32),
+            new THREE.MeshStandardMaterial({ 
+                color: [0xFF6B9D, 0x4ECDC4, 0xF7DC6F][i % 3],
+                emissive: [0xFF6B9D, 0x4ECDC4, 0xF7DC6F][i % 3],
+                emissiveIntensity: 0.5
+            })
+        );
+        ring.position.set(
+            (Math.random() - 0.5) * 250,
+            5 + Math.random() * 10,
+            (Math.random() - 0.5) * 250
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.userData = { type: 'ring', passed: false, index: i };
+        scene.add(ring);
+        balloonRings.push(ring);
+    }
+}
+
+function startGiftSearch() {
+    document.getElementById('status-text').textContent = '🎁 ابحثي عن 8 هدايا مخفية!';
+    
+    const positions = [
+        { x: 50, y: 20, z: 50 }, { x: -50, y: 15, z: -50 },
+        { x: 100, y: 25, z: -100 }, { x: -100, y: 10, z: 100 },
+        { x: 150, y: 5, z: 0 }, { x: 0, y: 30, z: 150 },
+        { x: -150, y: 8, z: -50 }, { x: 80, y: 12, z: -120 }
+    ];
+    
+    positions.forEach((pos, i) => {
+        const gift = new THREE.Group();
+        
+        const box = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 1.5, 1.5),
+            new THREE.MeshStandardMaterial({ color: [0xFF0000, 0x00FF00, 0x0000FF, 0xFFD700][i % 4] })
+        );
+        box.castShadow = true;
+        gift.add(box);
+        
+        const ribbon = new THREE.Mesh(
+            new THREE.BoxGeometry(1.6, 0.2, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0xFFD700 })
+        );
+        ribbon.position.y = 0;
+        gift.add(ribbon);
+        
+        const ribbon2 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.2, 0.2, 1.6),
+            new THREE.MeshStandardMaterial({ color: 0xFFD700 })
+        );
+        ribbon2.position.y = 0;
+        gift.add(ribbon2);
+        
+        gift.position.set(pos.x, pos.y, pos.z);
+        gift.userData = { type: 'gift', opened: false };
+        scene.add(gift);
+        giftBoxes.push(gift);
+    });
+}
+
+function startFireworkShow() {
+    document.getElementById('status-text').textContent = '🎆 شاهدي عرض الألعاب النارية!';
+    
+    for(let i = 0; i < 20; i++) {
+        setTimeout(() => {
+            const x = (Math.random() - 0.5) * 200;
+            const z = (Math.random() - 0.5) * 200;
+            createFirework(x, z, true);
+        }, i * 500);
+    }
+    
+    setTimeout(() => {
+        createShohdaFirework();
+        challengeScore = 1000;
+        updateScore();
+        alert('🎉 عيد ميلاد سعيد يا شهد! 🎉');
+    }, 12000);
+}
+
+function createShohdaFirework() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    
+    ctx.fillStyle = '#FF6B9D';
+    ctx.font = 'bold 80px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('شهد', 256, 256);
+    
+    const texture = new THREE.CanvasTexture(canvas);
+    
+    const particleCount = 200;
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(particleCount * 3);
+    const colors = new Float32Array(particleCount * 3);
+    
+    for(let i = 0; i < particleCount; i++) {
+        positions[i*3] = 0;
+        positions[i*3+1] = 60;
+        positions[i*3+2] = 0;
+        
+        colors[i*3] = 1;
+        colors[i*3+1] = 0.4;
+        colors[i*3+2] = 0.6;
+    }
+    
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    
+    const material = new THREE.PointsMaterial({
+        size: 3,
+        vertexColors: true,
+        map: texture,
+        transparent: true,
+        alphaTest: 0.5
+    });
+    
+    const fw = new THREE.Points(geometry, material);
+    scene.add(fw);
+    
+    setTimeout(() => scene.remove(fw), 5000);
+}
+
+function startCakeDelivery() {
+    document.getElementById('status-text').textContent = '🚗 أوصلي الكعكة بأمان!';
+    
+    const cake = new THREE.Mesh(
+        new THREE.CylinderGeometry(1, 1, 1, 32),
+        new THREE.MeshStandardMaterial({ color: 0xFFB6C1 })
+    );
+    cake.position.set(0, 2, 0);
+    player.add(cake);
+    
+    deliveryTarget = new THREE.Group();
+    
+    const targetZone = new THREE.Mesh(
+        new THREE.CylinderGeometry(5, 5, 0.2, 32),
+        new THREE.MeshStandardMaterial({ 
+            color: 0x00FF00, 
+            transparent: true, 
+            opacity: 0.5 
+        })
+    );
+    targetZone.position.y = 0.1;
+    deliveryTarget.add(targetZone);
+    
+    const people = [];
+    for(let i = 0; i < 5; i++) {
+        const person = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.3, 0.3, 1.2, 8),
+            new THREE.MeshStandardMaterial({ color: 0x3498DB })
+        );
+        person.position.y = 0.6;
+        const angle = (i / 5) * Math.PI * 2;
+        person.position.x = Math.cos(angle) * 3;
+        person.position.z = Math.sin(angle) * 3;
+        deliveryTarget.add(person);
+    }
+    
+    deliveryTarget.position.set(100, 0, 100);
+    scene.add(deliveryTarget);
+}
+
+function updateChallenge() {
+    if(!currentChallenge) return;
+    
+    switch(currentChallenge) {
+        case 'cake':
+            cakePieces.forEach((cake, index) => {
+                if(!cake.userData.collected && player.position.distanceTo(cake.position) < 2) {
+                    cake.userData.collected = true;
+                    scene.remove(cake);
+                    challengeScore += 100;
+                    updateScore();
+                    createCollectionEffect(cake.position);
+                    
+                    if(cakePieces.every(c => c.userData.collected)) {
+                        setTimeout(() => {
+                            alert('🎉 مبروك! جمعتِ جميع قطع الكعك!');
+                            showGiantCake();
+                        }, 500);
+                    }
+                }
+            });
+            break;
+            
+        case 'balloon':
+            balloonRings.forEach((ring, index) => {
+                if(!ring.userData.passed && player.position.distanceTo(ring.position) < 3) {
+                    ring.userData.passed = true;
+                    ring.material.emissiveIntensity = 2;
+                    challengeScore += 50;
+                    updateScore();
+                    
+                    setTimeout(() => {
+                        ring.material.emissiveIntensity = 0.5;
+                    }, 500);
+                }
+            });
+            break;
+            
+        case 'gift':
+            giftBoxes.forEach((gift, index) => {
+                if(!gift.userData.opened && player.position.distanceTo(gift.position) < 2) {
+                    gift.userData.opened = true;
+                    scene.remove(gift);
+                    challengeScore += 150;
+                    updateScore();
+                    createCollectionEffect(gift.position);
+                    showGiftMessage();
+                }
+            });
+            break;
+            
+        case 'delivery':
+            if(deliveryTarget && player.position.distanceTo(deliveryTarget.position) < 5) {
+                const cake = player.children.find(c => c.geometry && c.geometry.type === 'CylinderGeometry');
+                if(cake) {
+                    player.remove(cake);
+                    challengeScore = 1000;
+                    updateScore();
+                    alert('🎉 تم التوصيل بنجاح! عيد ميلاد سعيد!');
+                    createFirework(100, 100, true);
+                }
+            }
+            break;
+    }
+}
+
+function showGiantCake() {
+    const giantCake = new THREE.Group();
+    
+    const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(5, 5, 3, 32),
+        new THREE.MeshStandardMaterial({ color: 0xFFB6C1 })
+    );
+    base.position.y = 1.5;
+    giantCake.add(base);
+    
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FF1493';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 40px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('عيد ميلاد سعيد شهد', 256, 64);
+    
+    const texture = new THREE.CanvasTexture(canvas);
+    const sign = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.1, 5.1, 1, 32, 1, true),
+        new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide })
+    );
+    sign.position.y = 1.5;
+    giantCake.add(sign);
+    
+    giantCake.position.set(0, 0, 0);
+    scene.add(giantCake);
+}
+
+function showGiftMessage() {
+    const messages = [
+        'كل عام وأنتِ بخير يا شهد! 🎉',
+        'أنتِ الأفضل! استمري! 💪',
+        'عيد ميلاد سعيد! 🎂',
+        'أحلامك تتحقق! ✨',
+        'نحبك يا شهد! ❤️'
+    ];
+    const msg = messages[Math.floor(Math.random() * messages.length)];
+    document.getElementById('status-text').textContent = msg;
+}
+
+function createCollectionEffect(pos) {
+    const particleCount = 20;
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(particleCount * 3);
+    
+    for(let i = 0; i < particleCount; i++) {
+        positions[i*3] = pos.x;
+        positions[i*3+1] = pos.y;
+        positions[i*3+2] = pos.z;
+    }
+    
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    
+    const material = new THREE.PointsMaterial({
+        color: 0xFFD700,
+        size: 1,
+        transparent: true
+    });
+    
+    const particles = new THREE.Points(geometry, material);
+    scene.add(particles);
+    
+    setTimeout(() => scene.remove(particles), 1000);
+}
+
+function updateScore() {
+    document.getElementById('score-text').textContent = `النقاط: ${challengeScore}`;
+}
+
+function createFirework(x, z, isBig = false) {
+    const colors = [0xFF6B9D, 0x4ECDC4, 0xF7DC6F, 0x95E1D3, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFD700];
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    
+    const particleCount = isBig ? 100 : 50;
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(particleCount * 3);
+    const velocities = [];
+    
+    for(let i = 0; i < particleCount; i++) {
+        positions[i*3] = x;
+        positions[i*3+1] = 40 + Math.random() * 20;
+        positions[i*3+2] = z;
+        
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI;
+        const speed = 0.5 + Math.random() * 0.5;
+        
+        velocities.push({
+            x: Math.sin(phi) * Math.cos(theta) * speed,
+            y: Math.cos(phi) * speed,
+            z: Math.sin(phi) * Math.sin(theta) * speed,
+            life: 1.0
+        });
+    }
+    
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    
+    const material = new THREE.PointsMaterial({
+        color: color,
+        size: isBig ? 2 : 1.5,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending
+    });
+    
+    const firework = new THREE.Points(geometry, material);
+    firework.userData = { velocities: velocities, life: 1.0 };
+    scene.add(firework);
+    fireworks.push(firework);
+    
+    try {
+        const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        const notes = ['C5', 'E5', 'G5', 'C6'];
+        const note = notes[Math.floor(Math.random() * notes.length)];
+        synth.triggerAttackRelease(note, "8n");
+    } catch(e) {}
+}
+
+function updateFireworks() {
+    for(let i = fireworks.length - 1; i >= 0; i--) {
+        const fw = fireworks[i];
+        const positions = fw.geometry.attributes.position.array;
+        const vels = fw.userData.velocities;
+        
+        fw.userData.life -= 0.02;
+        fw.material.opacity = fw.userData.life;
+        
+        for(let j = 0; j < vels.length; j++) {
+            positions[j*3] += vels[j].x;
+            positions[j*3+1] += vels[j].y;
+            positions[j*3+2] += vels[j].z;
+            vels[j].y -= 0.02;
+        }
+        
+        fw.geometry.attributes.position.needsUpdate = true;
+        
+        if(fw.userData.life <= 0) {
+            scene.remove(fw);
+            fireworks.splice(i, 1);
+        }
+    }
+}
+
+function setupControls() {
+    const joystickArea = document.getElementById('joystick');
+    const joystickKnob = document.getElementById('joystick-knob');
+    
+    joystickArea.addEventListener('touchstart', handleJoystickStart, {passive: false});
+    joystickArea.addEventListener('touchmove', handleJoystickMove, {passive: false});
+    joystickArea.addEventListener('touchend', handleJoystickEnd, {passive: false});
+    
+    let lastTouchX = 0, lastTouchY = 0;
+    let isRotating = false;
+    
+    document.addEventListener('touchstart', (e) => {
+        if(e.target.closest('#joystick') || e.target.closest('.touch-btn')) return;
+        if(e.touches.length === 1) {
+            isRotating = true;
+            lastTouchX = e.touches[0].clientX;
+            lastTouchY = e.touches[0].clientY;
+        }
+    }, {passive: false});
+    
+    document.addEventListener('touchmove', (e) => {
+        if(!isRotating) return;
+        e.preventDefault();
+        
+        const deltaX = e.touches[0].clientX - lastTouchX;
+        const deltaY = e.touches[0].clientY - lastTouchY;
+        
+        cameraRotation.y -= deltaX * 0.005;
+        cameraRotation.x -= deltaY * 0.005;
+        cameraRotation.x = Math.max(-Math.PI/3, Math.min(Math.PI/6, cameraRotation.x));
+        
+        lastTouchX = e.touches[0].clientX;
+        lastTouchY = e.touches[0].clientY;
+    }, {passive: false});
+    
+    document.addEventListener('touchend', () => { isRotating = false; });
+    
+    document.getElementById('jump-btn').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if(!isDriving && !player.userData.isJumping && player.position.y <= 0.1) {
+            player.userData.velocity.y = 0.25;
+            player.userData.isJumping = true;
+            document.getElementById('status-text').textContent = 'قفز! ⬆️';
+            setTimeout(() => {
+                document.getElementById('status-text').textContent = 'استخدم الجويستيك للحركة';
+            }, 1000);
+        }
+    });
+    
+    document.getElementById('sleep-btn').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        toggleSleep();
+    });
+    
+    document.getElementById('interact-btn').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        interact();
+    });
+    
+    document.getElementById('car-accel').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if(currentCar) currentCar.userData.accelerating = true;
+    });
+    document.getElementById('car-accel').addEventListener('touchend', () => {
+        if(currentCar) currentCar.userData.accelerating = false;
+    });
+    
+    document.getElementById('car-brake').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if(currentCar) currentCar.userData.braking = true;
+    });
+    document.getElementById('car-brake').addEventListener('touchend', () => {
+        if(currentCar) currentCar.userData.braking = false;
+    });
+    
+    document.getElementById('car-left').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if(currentCar) currentCar.userData.turningLeft = true;
+    });
+    document.getElementById('car-left').addEventListener('touchend', () => {
+        if(currentCar) currentCar.userData.turningLeft = false;
+    });
+    
+    document.getElementById('car-right').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if(currentCar) currentCar.userData.turningRight = true;
+    });
+    document.getElementById('car-right').addEventListener('touchend', () => {
+        if(currentCar) currentCar.userData.turningRight = false;
+    });
+    
+    document.getElementById('car-exit').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        exitCar();
+    });
+}
+
+function handleJoystickStart(e) {
+    e.preventDefault();
+    joystick.active = true;
+    updateJoystick(e.touches[0]);
+}
+
+function handleJoystickMove(e) {
+    e.preventDefault();
+    if(!joystick.active) return;
+    updateJoystick(e.touches[0]);
+}
+
+function handleJoystickEnd(e) {
+    e.preventDefault();
+    joystick.active = false;
+    joystick.x = 0;
+    joystick.y = 0;
+    document.getElementById('joystick-knob').style.transform = `translate(-50%, -50%)`;
+}
+
+function updateJoystick(touch) {
+    const rect = document.getElementById('joystick').getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    
+    let x = (touch.clientX - centerX) / (rect.width / 2);
+    let y = (touch.clientY - centerY) / (rect.height / 2);
+    
+    const length = Math.sqrt(x*x + y*y);
+    if(length > 1) {
+        x /= length;
+        y /= length;
+    }
+    
+    joystick.x = x;
+    joystick.y = y;
+    
+    const knob = document.getElementById('joystick-knob');
+    knob.style.transform = `translate(calc(-50% + ${x * 40}px), calc(-50% + ${-y * 40}px))`;
+}
+
+function toggleSleep() {
+    if(isDriving) return;
+    isSleeping = !isSleeping;
+    if(isSleeping) {
+        player.rotation.x = Math.PI / 2;
+        player.position.y = 0.3;
+        document.getElementById('status-text').textContent = 'اللاعب نائم... 😴';
+    } else {
+        player.rotation.x = 0;
+        player.position.y = 0;
+        document.getElementById('status-text').textContent = 'استيقظ! ☀️';
+    }
+}
+
+function interact() {
+    if(isDriving) return;
+    
+    cars.forEach(car => {
+        const dist = player.position.distanceTo(car.position);
+        if(dist < 5) {
+            enterCar(car);
+        }
+    });
+}
+
+function enterCar(car) {
+    isDriving = true;
+    currentCar = car;
+    player.visible = false;
+    document.getElementById('action-buttons').classList.add('hidden');
+    document.getElementById('car-controls').classList.remove('hidden');
+    document.getElementById('status-text').textContent = 'أنت تقود الآن! 🚗';
+}
+
+function exitCar() {
+    if(!currentCar) return;
+    isDriving = false;
+    player.visible = true;
+    player.position.copy(currentCar.position);
+    player.position.x += 3;
+    player.position.y = 0;
+    currentCar = null;
+    document.getElementById('action-buttons').classList.remove('hidden');
+    document.getElementById('car-controls').classList.add('hidden');
+    document.getElementById('status-text').textContent = 'خرجت من السيارة';
+}
+
+function checkCarProximity() {
+    if(isDriving) return;
+    
+    let nearCar = false;
+    cars.forEach(car => {
+        const dist = player.position.distanceTo(car.position);
+        if(dist < 5) nearCar = true;
+    });
+    
+    const interactBtn = document.getElementById('interact-btn');
+    if(nearCar) {
+        interactBtn.classList.remove('hidden');
+        document.getElementById('status-text').textContent = 'انقر للركوب';
+    } else {
+        interactBtn.classList.add('hidden');
+        if(!isSleeping) {
+            document.getElementById('status-text').textContent = 'استخدم الجويستيك للحركة';
+        }
+    }
+}
+
+function updatePlayer() {
+    if(isSleeping) {
+        // Allow camera rotation even when sleeping
+        updateCameraOnly();
+        return;
+    }
+    
+    if(isDriving) {
+        updateCar();
+        return;
+    }
+    
+    const speed = 0.15;
+    const moveX = joystick.x * speed;
+    const moveZ = -joystick.y * speed;
+    
+    if(Math.abs(joystick.x) > 0.1 || Math.abs(joystick.y) > 0.1) {
+        player.userData.isWalking = true;
+        playerRotation = Math.atan2(moveX, moveZ);
+        player.rotation.y = playerRotation;
+        
+        player.userData.walkTime += 0.15;
+        const leftArm = player.getObjectByName('leftArm');
+        const rightArm = player.getObjectByName('rightArm');
+        const leftLeg = player.getObjectByName('leftLeg');
+        const rightLeg = player.getObjectByName('rightLeg');
+        
+        if(leftArm) leftArm.rotation.x = Math.sin(player.userData.walkTime) * 0.5;
+        if(rightArm) rightArm.rotation.x = Math.sin(player.userData.walkTime + Math.PI) * 0.5;
+        if(leftLeg) leftLeg.rotation.x = Math.sin(player.userData.walkTime + Math.PI) * 0.5;
+        if(rightLeg) rightLeg.rotation.x = Math.sin(player.userData.walkTime) * 0.5;
+        
+        const newPos = player.position.clone();
+        newPos.x += moveX;
+        newPos.z += moveZ;
+        
+        let canMove = true;
+        buildings.forEach(building => {
+            const dist = newPos.distanceTo(building.position);
+            if(dist < building.userData.radius) canMove = false;
+        });
+        
+        if(Math.abs(newPos.x) > 195 || Math.abs(newPos.z) > 195) canMove = false;
+        
+        if(canMove) {
+            player.position.copy(newPos);
+        }
+    } else {
+        player.userData.isWalking = false;
+        const leftArm = player.getObjectByName('leftArm');
+        const rightArm = player.getObjectByName('rightArm');
+        const leftLeg = player.getObjectByName('leftLeg');
+        const rightLeg = player.getObjectByName('rightLeg');
+        
+        if(leftArm) leftArm.rotation.x = 0;
+        if(rightArm) rightArm.rotation.x = 0;
+        if(leftLeg) leftLeg.rotation.x = 0;
+        if(rightLeg) rightLeg.rotation.x = 0;
+    }
+    
+    if(player.position.y > 0 || player.userData.velocity.y > 0) {
+        player.userData.velocity.y -= 0.015;
+        player.position.y += player.userData.velocity.y;
+        
+        if(player.position.y <= 0) {
+            player.position.y = 0;
+            player.userData.velocity.y = 0;
+            player.userData.isJumping = false;
+        }
+    }
+    
+    updateCamera();
+    checkCarProximity();
+    updateChallenge();
+}
+
+function updateCamera() {
+    const camDist = 8;
+    const camHeight = 4;
+    camera.position.x = player.position.x - Math.sin(cameraRotation.y) * camDist;
+    camera.position.z = player.position.z - Math.cos(cameraRotation.y) * camDist;
+    camera.position.y = player.position.y + camHeight + Math.sin(cameraRotation.x) * camDist;
+    camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+}
+
+function updateCameraOnly() {
+    if(isDriving && currentCar) {
+        const camDist = 10;
+        const camHeight = 5;
+        camera.position.x = currentCar.position.x - Math.sin(currentCar.userData.rotation) * camDist;
+        camera.position.z = currentCar.position.z - Math.cos(currentCar.userData.rotation) * camDist;
+        camera.position.y = currentCar.position.y + camHeight;
+        camera.lookAt(currentCar.position);
+    } else if(isSleeping) {
+        const camDist = 8;
+        const camHeight = 4;
+        camera.position.x = player.position.x - Math.sin(cameraRotation.y) * camDist;
+        camera.position.z = player.position.z - Math.cos(cameraRotation.y) * camDist;
+        camera.position.y = player.position.y + camHeight + Math.sin(cameraRotation.x) * camDist;
+        camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+    }
+}
+
+function updateCar() {
+    if(!currentCar) return;
+    
+    const data = currentCar.userData;
+    
+    if(data.accelerating) data.velocity += data.acceleration;
+    if(data.braking) data.velocity -= data.acceleration * 2;
+    
+    data.velocity *= data.friction;
+    data.velocity = Math.max(-data.maxSpeed, Math.min(data.maxSpeed, data.velocity));
+    
+    if(data.turningLeft) data.rotation += 0.03;
+    if(data.turningRight) data.rotation -= 0.03;
+    
+    currentCar.rotation.y = data.rotation;
+    
+    const newPos = currentCar.position.clone();
+    newPos.x += Math.sin(data.rotation) * data.velocity * 10;
+    newPos.z += Math.cos(data.rotation) * data.velocity * 10;
+    
+    let canMove = true;
+    buildings.forEach(building => {
+        const dist = newPos.distanceTo(building.position);
+        if(dist < building.userData.radius + 2) canMove = false;
+    });
+    
+    if(Math.abs(newPos.x) > 195 || Math.abs(newPos.z) > 195) {
+        canMove = false;
+        data.velocity *= -0.5;
+    }
+    
+    if(canMove) {
+        currentCar.position.copy(newPos);
+    } else {
+        data.velocity *= 0.5;
+    }
+    
+    data.wheels.forEach(wheel => {
+        wheel.rotation.x += data.velocity * 2;
+    });
+    
+    updateCameraOnly();
+}
+
+function updateNPCs() {
+    npcs.forEach(npc => {
+        const data = npc.userData;
+        
+        if(data.state === 'walking') {
+            if(data.waitTime <= 0) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 5 + Math.random() * 10;
+                data.target.set(
+                    npc.position.x + Math.cos(angle) * dist,
+                    0,
+                    npc.position.z + Math.sin(angle) * dist
+                );
+                data.waitTime = 100 + Math.random() * 100;
+            }
+            
+            const dir = new THREE.Vector3().subVectors(data.target, npc.position);
+            const dist = dir.length();
+            
+            if(dist > 0.5) {
+                dir.normalize();
+                dir.multiplyScalar(data.speed);
+                
+                const newPos = npc.position.clone().add(dir);
+                let canMove = true;
+                buildings.forEach(building => {
+                    if(newPos.distanceTo(building.position) < building.userData.radius) canMove = false;
+                });
+                
+                if(canMove && Math.abs(newPos.x) < 195 && Math.abs(newPos.z) < 195) {
+                    npc.position.copy(newPos);
+                    npc.rotation.y = Math.atan2(dir.x, dir.z);
+                    
+                    data.walkTime += 0.1;
+                    const leftArm = npc.getObjectByName('leftArm');
+                    const rightArm = npc.getObjectByName('rightArm');
+                    const leftLeg = npc.getObjectByName('leftLeg');
+                    const rightLeg = npc.getObjectByName('rightLeg');
+                    
+                    if(leftArm) leftArm.rotation.x = Math.sin(data.walkTime) * 0.5;
+                    if(rightArm) rightArm.rotation.x = Math.sin(data.walkTime + Math.PI) * 0.5;
+                    if(leftLeg) leftLeg.rotation.x = Math.sin(data.walkTime + Math.PI) * 0.5;
+                    if(rightLeg) rightLeg.rotation.x = Math.sin(data.walkTime) * 0.5;
+                }
+            }
+            
+            data.waitTime--;
+        }
+    });
+}
+
+function updateDecorations() {
+    balloons.forEach(balloon => {
+        balloon.position.y = balloon.userData.originalY + Math.sin(Date.now() * 0.001 + balloon.userData.offset) * 2;
+        balloon.rotation.y += 0.01;
+    });
+    
+    confetti.forEach(system => {
+        const positions = system.geometry.attributes.position.array;
+        const vels = system.userData.velocities;
+        
+        for(let i = 0; i < vels.length; i++) {
+            positions[i*3] += vels[i].x;
+            positions[i*3+1] += vels[i].y;
+            positions[i*3+2] += vels[i].z;
+            
+            if(positions[i*3+1] < 0) {
+                positions[i*3+1] = 100;
+                positions[i*3] = (Math.random() - 0.5) * 300;
+                positions[i*3+2] = (Math.random() - 0.5) * 300;
+            }
+        }
+        system.geometry.attributes.position.needsUpdate = true;
+        system.rotation.y += 0.001;
+    });
+    
+    if(Math.random() < 0.01) {
+        const x = (Math.random() - 0.5) * 300;
+        const z = (Math.random() - 0.5) * 300;
+        createFirework(x, z);
+    }
+    
+    updateFireworks();
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    
+    updatePlayer();
+    updateNPCs();
+    updateDecorations();
+    
+    renderer.render(scene, camera);
+}
+
+function startGame() {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('joystick').classList.remove('hidden');
+    document.getElementById('action-buttons').classList.remove('hidden');
+    
+    playBirthdayMusic();
+    
+    init();
+}
+
+function playBirthdayMusic() {
+    const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+    const now = Tone.now();
+    
+    const melody = [
+        { note: 'C4', time: 0 }, { note: 'C4', time: 0.25 },
+        { note: 'D4', time: 0.5 }, { note: 'C4', time: 0.75 },
+        { note: 'F4', time: 1 }, { note: 'E4', time: 1.25 },
+        { note: 'C4', time: 1.75 }, { note: 'C4', time: 2 },
+        { note: 'D4', time: 2.25 }, { note: 'C4', time: 2.5 },
+        { note: 'G4', time: 2.75 }, { note: 'F4', time: 3 },
+        { note: 'C4', time: 3.5 }, { note: 'C4', time: 3.75 },
+        { note: 'C5', time: 4 }, { note: 'A4', time: 4.25 },
+        { note: 'F4', time: 4.5 }, { note: 'E4', time: 4.75 },
+        { note: 'D4', time: 5 }, { note: 'A#4', time: 5.5 },
+        { note: 'A#4', time: 5.75 }, { note: 'A4', time: 6 },
+        { note: 'F4', time: 6.25 }, { note: 'G4', time: 6.5 },
+        { note: 'F4', time: 6.75 }
+    ];
+    
+    melody.forEach(m => {
+        synth.triggerAttackRelease(m.note, "8n", now + m.time);
+    });
+    
+    setInterval(() => {
+        const loopNow = Tone.now();
+        melody.forEach(m => {
+            synth.triggerAttackRelease(m.note, "8n", loopNow + m.time);
+        });
+    }, 7000);
+}
+
+window.addEventListener('resize', () => {
+    if(camera && renderer) {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+});
+</script>
+
+</body>
+</html>
